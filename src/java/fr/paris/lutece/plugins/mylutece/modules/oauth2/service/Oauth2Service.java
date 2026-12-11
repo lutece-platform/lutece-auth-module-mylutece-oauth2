@@ -266,12 +266,16 @@ public final class Oauth2Service
             user.setName( strIdentityKey );
             MyLuteceUserService.provideUserExternalInfos( user );
 
-            // add Oauth2LuteceUserSessionService session
-            Oauth2LuteceUserSessionService.getInstance( ).addLuteceUserSession( user.getName( ), request.getSession( true ).getId( ) );
-
         }
 
         SecurityService.getInstance( ).registerUser( request, user );
+
+        if ( user != null )
+        {
+            // track the session once the user is registered: registerUser may give the session a new id at login (session fixation
+            // protection), the session must be tracked under the id it keeps
+            Oauth2LuteceUserSessionService.getInstance( ).addLuteceUserSession( user.getName( ), request.getSession( true ).getId( ) );
+        }
 
         return user;
     }
