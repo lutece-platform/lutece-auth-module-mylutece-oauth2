@@ -47,6 +47,7 @@ import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.FilterConfig;
@@ -81,7 +82,9 @@ import fr.paris.lutece.util.url.UrlItem;
  *
  */
 @ApplicationScoped
-@WebFilter(filterName = "Mylutece Oauth2 Filter", urlPatterns = "/jsp/site/*")
+// REQUEST and FORWARD, as the v7 pluginsFilters chain: the site root forwards to Portal.jsp (index.jsp), and the
+// refresh token check must run there too, or a page of the signed-out user is shown again after the logout.
+@WebFilter( filterName = "Mylutece Oauth2 Filter", urlPatterns = "/jsp/site/*", dispatcherTypes = { DispatcherType.REQUEST, DispatcherType.FORWARD } )
 public class MyluteceOauth2Filter implements Filter, Serializable
 {
     private static final long serialVersionUID = 1L;
