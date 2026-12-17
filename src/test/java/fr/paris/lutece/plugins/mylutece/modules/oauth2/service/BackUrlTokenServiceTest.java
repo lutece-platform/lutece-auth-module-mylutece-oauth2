@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2002-2021, City of Paris
+ * Copyright (c) 2002-2026, City of Paris
  * All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
@@ -39,6 +39,7 @@ import java.util.Base64;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
@@ -46,6 +47,7 @@ import fr.paris.lutece.portal.service.util.AppPathService;
 import fr.paris.lutece.portal.service.util.CryptoService;
 import fr.paris.lutece.test.LuteceTestCase;
 import fr.paris.lutece.test.mocks.MockHttpServletRequest;
+import jakarta.inject.Inject;
 
 /**
  * Test of {@link BackUrlTokenService} : the back url must survive a legitimate round-trip but any forged, tampered or expired token must be rejected (open
@@ -55,6 +57,10 @@ public class BackUrlTokenServiceTest extends LuteceTestCase
 {
     private static final char SEPARATOR = '.';
     private static final Base64.Encoder ENCODER = Base64.getUrlEncoder( ).withoutPadding( );
+    private static final long DEFAULT_VALIDITY_MS = 1800000L;
+
+    @Inject
+    private BackUrlTokenService _service;
 
     /**
      * @param request
@@ -75,10 +81,28 @@ public class BackUrlTokenServiceTest extends LuteceTestCase
         MockHttpServletRequest request = new MockHttpServletRequest( );
         String strUrl = getInternalUrl( request );
 
-        String strToken = BackUrlTokenService.buildToken( strUrl );
+        String strToken = _service.buildToken( strUrl );
 
         assertNotNull( strToken );
-        assertEquals( strUrl, BackUrlTokenService.verifyToken( strToken, request ) );
+        assertEquals( strUrl, _service.verifyToken( strToken, request ) );
+    }
+
+    /**
+     * The validity comes from mylutece-oauth2.backUrlTokenValidityMs, injected with MicroProfile Config (30 minutes by default and in the shipped
+     * properties).
+     */
+    @Test
+    public void testExpiryUsesConfiguredValidity( )
+    {
+        MockHttpServletRequest request = new MockHttpServletRequest( );
+
+        long lBefore = System.currentTimeMillis( );
+        String strToken = _service.buildToken( getInternalUrl( request ) );
+        long lAfter = System.currentTimeMillis( );
+
+        long lExpiry = Long.parseLong( strToken.substring( strToken.indexOf( SEPARATOR ) + 1, strToken.lastIndexOf( SEPARATOR ) ) );
+
+        assertTrue( lExpiry >= lBefore + DEFAULT_VALIDITY_MS && lExpiry <= lAfter + DEFAULT_VALIDITY_MS, "unexpected expiry " + lExpiry );
     }
 
     /**
@@ -89,10 +113,10 @@ public class BackUrlTokenServiceTest extends LuteceTestCase
     {
         MockHttpServletRequest request = new MockHttpServletRequest( );
 
-        assertEquals( "", BackUrlTokenService.buildToken( null ) );
-        assertEquals( "", BackUrlTokenService.buildToken( "   " ) );
-        assertNull( BackUrlTokenService.verifyToken( null, request ) );
-        assertNull( BackUrlTokenService.verifyToken( "", request ) );
+        assertEquals( "", _service.buildToken( null ) );
+        assertEquals( "", _service.buildToken( "   " ) );
+        assertNull( _service.verifyToken( null, request ) );
+        assertNull( _service.verifyToken( "", request ) );
     }
 
     /**
@@ -102,14 +126,14 @@ public class BackUrlTokenServiceTest extends LuteceTestCase
     public void testTamperedSignatureRejected( )
     {
         MockHttpServletRequest request = new MockHttpServletRequest( );
-        String strToken = BackUrlTokenService.buildToken( getInternalUrl( request ) );
+        String strToken = _service.buildToken( getInternalUrl( request ) );
 
         // flip the last character of the signature
         char cLast = strToken.charAt( strToken.length( ) - 1 );
         char cReplacement = ( cLast == 'a' ) ? 'b' : 'a';
         String strTampered = strToken.substring( 0, strToken.length( ) - 1 ) + cReplacement;
 
-        assertNull( BackUrlTokenService.verifyToken( strTampered, request ) );
+        assertNull( _service.verifyToken( strTampered, request ) );
     }
 
     /**
@@ -119,7 +143,7 @@ public class BackUrlTokenServiceTest extends LuteceTestCase
     public void testTamperedPayloadRejected( )
     {
         MockHttpServletRequest request = new MockHttpServletRequest( );
-        String strToken = BackUrlTokenService.buildToken( getInternalUrl( request ) );
+        String strToken = _service.buildToken( getInternalUrl( request ) );
 
         int nLastSeparator = strToken.lastIndexOf( SEPARATOR );
         int nFirstSeparator = strToken.indexOf( SEPARATOR );
@@ -130,7 +154,7 @@ public class BackUrlTokenServiceTest extends LuteceTestCase
         String strForgedPayload = ENCODER.encodeToString( "https://evil.com".getBytes( StandardCharsets.UTF_8 ) ) + strExpiry;
         String strTampered = strForgedPayload + strSignature;
 
-        assertNull( BackUrlTokenService.verifyToken( strTampered, request ) );
+        assertNull( _service.verifyToken( strTampered, request ) );
     }
 
     /**
@@ -147,7 +171,7 @@ public class BackUrlTokenServiceTest extends LuteceTestCase
         String strPayload = ENCODER.encodeToString( strUrl.getBytes( StandardCharsets.UTF_8 ) ) + SEPARATOR + lPastExpiry;
         String strToken = strPayload + SEPARATOR + CryptoService.hmacSHA256( strPayload );
 
-        assertNull( BackUrlTokenService.verifyToken( strToken, request ) );
+        assertNull( _service.verifyToken( strToken, request ) );
     }
 
     /**
@@ -158,10 +182,10 @@ public class BackUrlTokenServiceTest extends LuteceTestCase
     {
         MockHttpServletRequest request = new MockHttpServletRequest( );
 
-        assertNull( BackUrlTokenService.verifyToken( "https://evil.com", request ) );
-        assertNull( BackUrlTokenService.verifyToken( "//evil.com", request ) );
+        assertNull( _service.verifyToken( "https://evil.com", request ) );
+        assertNull( _service.verifyToken( "//evil.com", request ) );
         // backslash variant, not covered by the default redirect deny-list
-        assertNull( BackUrlTokenService.verifyToken( "\\\\evil.com", request ) );
-        assertNull( BackUrlTokenService.verifyToken( "not.a.token", request ) );
+        assertNull( _service.verifyToken( "\\\\evil.com", request ) );
+        assertNull( _service.verifyToken( "not.a.token", request ) );
     }
 }

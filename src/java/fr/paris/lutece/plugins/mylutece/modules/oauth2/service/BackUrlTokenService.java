@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2002-2021, City of Paris
+ * Copyright (c) 2002-2026, City of Paris
  * All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
@@ -37,12 +37,14 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Base64;
 
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.commons.lang3.StringUtils;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import fr.paris.lutece.portal.service.util.AppLogService;
-import fr.paris.lutece.portal.service.util.AppPropertiesService;
 import fr.paris.lutece.portal.service.util.CryptoService;
 import fr.paris.lutece.util.http.SecurityUtil;
 
@@ -62,22 +64,26 @@ import fr.paris.lutece.util.http.SecurityUtil;
  * regardless of the core version. A short time-to-live bounds replay. The decoded url is still passed through {@link SecurityUtil#isInternalRedirectUrlSafe} as
  * a second line of defense.
  * </p>
+ *
+ * <p>
+ * Application scoped CDI bean: inject it ({@code @Inject BackUrlTokenService}) or, from a class that is not a CDI bean, get it with
+ * {@code CDI.current( ).select( BackUrlTokenService.class ).get( )}.
+ * </p>
  */
-public final class BackUrlTokenService
+@ApplicationScoped
+public class BackUrlTokenService
 {
     /** Property holding the token validity in milliseconds (defaults to 30 minutes) */
     private static final String PROPERTY_TOKEN_VALIDITY_MS = "mylutece-oauth2.backUrlTokenValidityMs";
-    private static final int DEFAULT_TOKEN_VALIDITY_MS = 1800000;
+    private static final String DEFAULT_TOKEN_VALIDITY_MS = "1800000";
     private static final char SEPARATOR = '.';
     private static final Base64.Encoder ENCODER = Base64.getUrlEncoder( ).withoutPadding( );
     private static final Base64.Decoder DECODER = Base64.getUrlDecoder( );
 
-    /**
-     * Private constructor (utility class)
-     */
-    private BackUrlTokenService( )
-    {
-    }
+    /** Token validity in milliseconds, read from the plugin configuration */
+    @Inject
+    @ConfigProperty( name = PROPERTY_TOKEN_VALIDITY_MS, defaultValue = DEFAULT_TOKEN_VALIDITY_MS )
+    long _lTokenValidityMs;
 
     /**
      * Build a server-signed token wrapping the given internal url, to be transported as the {@code bck_prompt_url} parameter.
@@ -86,7 +92,7 @@ public final class BackUrlTokenService
      *            the internal url to protect (server-side value)
      * @return the signed token, or an empty string if the url is blank
      */
-    public static String buildToken( String strUrl )
+    public String buildToken( String strUrl )
     {
         if ( StringUtils.isBlank( strUrl ) )
         {
@@ -94,7 +100,7 @@ public final class BackUrlTokenService
         }
 
         String strPayload = ENCODER.encodeToString( strUrl.getBytes( StandardCharsets.UTF_8 ) ) + SEPARATOR
-                + ( System.currentTimeMillis( ) + getTokenValidityMs( ) );
+                + ( System.currentTimeMillis( ) + _lTokenValidityMs );
 
         return strPayload + SEPARATOR + CryptoService.hmacSHA256( strPayload );
     }
@@ -108,7 +114,7 @@ public final class BackUrlTokenService
      *            the current request (used for the {@link SecurityUtil#isInternalRedirectUrlSafe} second check)
      * @return the verified internal url, or {@code null} if the token is missing, malformed, has an invalid signature, is expired or resolves to an unsafe url
      */
-    public static String verifyToken( String strToken, HttpServletRequest request )
+    public String verifyToken( String strToken, HttpServletRequest request )
     {
         if ( StringUtils.isBlank( strToken ) )
         {
@@ -161,13 +167,5 @@ public final class BackUrlTokenService
             AppLogService.error( "Oauth2 - malformed back url token", e );
             return null;
         }
-    }
-
-    /**
-     * @return the configured token validity in milliseconds
-     */
-    private static int getTokenValidityMs( )
-    {
-        return AppPropertiesService.getPropertyInt( PROPERTY_TOKEN_VALIDITY_MS, DEFAULT_TOKEN_VALIDITY_MS );
     }
 }

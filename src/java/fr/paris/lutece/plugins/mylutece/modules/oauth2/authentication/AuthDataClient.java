@@ -37,7 +37,9 @@ import java.io.IOException;
 import java.io.Serializable;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.regex.Pattern;
 
+import jakarta.enterprise.inject.spi.CDI;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -55,7 +57,6 @@ import fr.paris.lutece.plugins.mylutece.modules.oauth2.service.Oauth2Service;
 import fr.paris.lutece.plugins.mylutece.modules.oauth2.web.MyluteceOauth2Filter;
 import fr.paris.lutece.plugins.oauth2.business.Token;
 import fr.paris.lutece.plugins.oauth2.dataclient.AbstractDataClient;
-import fr.paris.lutece.plugins.oauth2.web.Constants;
 import fr.paris.lutece.portal.service.util.AppLogService;
 import fr.paris.lutece.portal.service.util.AppPathService;
 import fr.paris.lutece.portal.web.PortalJspBean;
@@ -74,6 +75,7 @@ public class AuthDataClient extends AbstractDataClient implements Serializable
     public static final String PARAM_NEXT_URL = "next_url";
     public static final String ERROR_TYPE_USERINFO = "ERROR_RETRIEVING_USER_INFO";
     public static final String ERROR_TYPE_NO_USER_IDENTIFIER = "ERROR_NO_USER_IDENTIFIER";
+    private static final Pattern PATTERN_LOGGABLE_ERROR_CODE = Pattern.compile( "[A-Za-z0-9_.-]{1,64}" );
     private static ObjectMapper _mapper;
     private Oauth2Service _Oauth2Service;
 
@@ -130,6 +132,24 @@ public AuthDataClient( )
     }
 
     /**
+     * Neutralize a value read from the request before it is logged: an OAuth error code (letters, digits, '_', '-', '.', at most 64 characters) is kept, any
+     * other value is replaced by its length
+     *
+     * @param strValue
+     *            the value read from the request
+     * @return the value to log
+     */
+    static String neutralizeLoggedValue( String strValue )
+    {
+        if ( strValue == null )
+        {
+            return "null";
+        }
+
+        return PATTERN_LOGGABLE_ERROR_CODE.matcher( strValue ).matches( ) ? strValue : "(" + strValue.length( ) + " characters)";
+    }
+
+    /**
      * parse the JSON for a token
      * 
      * @param strJson
@@ -168,10 +188,16 @@ public AuthDataClient( )
                     // The back url is carried as a server-signed (HMAC) token : a forged or tampered value fails
                     // verification and is rejected, which prevents open redirect independently of the redirect deny-list configuration.
                     String strBackUrlToken = request.getParameter( MyluteceOauth2Filter.PARAM_BACK_PROMPT_URL );
-                    strLoginNextUrl = BackUrlTokenService.verifyToken( strBackUrlToken, request );
+                    // AuthDataClient is built by a producer method (new), so the bean is looked up rather than injected
+                    strLoginNextUrl = CDI.current( ).select( BackUrlTokenService.class ).get( ).verifyToken( strBackUrlToken, request );
                     if ( strLoginNextUrl == null )
                     {
-                        AppLogService.error( "Oauth2 - invalid or unsafe back url token detected for {}", strBackUrlToken );
+                        if ( StringUtils.isNotEmpty( strBackUrlToken ) )
+                        {
+                            // the value comes from the request (possibly from an attacker): only its length is logged, and not as an error
+                            AppLogService.info( "Oauth2 - bck_prompt_url rejected (not signed, tampered, expired or unsafe, length {}): redirect to the portal root",
+                                    strBackUrlToken.length( ) );
+                        }
                         strLoginNextUrl = AppPathService.getAbsoluteUrl( request, AppPathService.getRootForwardUrl( ) );
                     }
                 }
@@ -215,13 +241,16 @@ public AuthDataClient( )
             try
             {
 
-                if ( Constants.ERROR_TYPE_INVALID_STATE.equals( strError ) || Constants.ERROR_TYPE_RETRIEVING_AUTHORIZATION_CODE.equals( strError ) )
+                if ( ERROR_TYPE_USERINFO.equals( strError ) || ERROR_TYPE_NO_USER_IDENTIFIER.equals( strError ) )
                 {
-                    AppLogService.info( "Oauth 2 error {} redirect on default url", strError );
+                    // errors raised by this module
+                    AppLogService.error( "Oauth 2 error {} redirect on default url", strError );
                 }
                 else
                 {
-                    AppLogService.error( "Oauth 2 error {} redirect on default url", strError );
+                    // the error parameter of the callback is read from the request, before any state check: it may come from an attacker.
+                    // WARN keeps a real error of the provider (access_denied, server_error...) visible, never with the raw value
+                    AppLogService.getLogger( ).warn( "Oauth 2 error {} redirect on default url", neutralizeLoggedValue( strError ) );
                 }
 
                 response.sendRedirect( AppPathService.getAbsoluteUrl( request, AppPathService.getRootForwardUrl( ) ) );

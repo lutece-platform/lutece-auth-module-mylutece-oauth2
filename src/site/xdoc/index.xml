@@ -77,7 +77,18 @@
                         <td>Whitelist of URLs (comma-separated) that disable the "use prompt none" flow</td>
                         <td>empty</td>
                     </tr>
+                    <tr>
+                        <td><code>mylutece-oauth2.backUrlTokenValidityMs</code></td>
+                        <td>Validity, in milliseconds, of the signed return url (parameter <code>bck_prompt_url</code>) of the prompt=none flow</td>
+                        <td>1800000 (30 minutes)</td>
+                    </tr>
                 </table>
+                <p>
+                    <strong>Return url of the prompt=none flow (since 3.1.0).</strong> The <code>bck_prompt_url</code> parameter is now a
+                    server-signed token (HMAC) built by <code>MyluteceOauth2Filter</code>. An unsigned value (for example a url written by hand
+                    in a site template), a tampered or an expired one is no longer followed: the user is sent back to the portal root. To get the
+                    user back to the requested page, let the prompt=none flow go through <code>MyluteceOauth2Filter</code>, which signs the url.
+                </p>
 
                 <h5>Token Validation</h5>
                 <table>

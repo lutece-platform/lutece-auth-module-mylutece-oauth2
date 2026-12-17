@@ -127,6 +127,8 @@ public class MyluteceOauth2Filter implements Filter, Serializable
     TokenService _tokenService ;
     @Inject
     Oauth2LuteceUserSessionService _oauth2LuteceUserSessionService;
+    @Inject
+    BackUrlTokenService _backUrlTokenService;
   
 
     /**
@@ -171,7 +173,7 @@ public class MyluteceOauth2Filter implements Filter, Serializable
                     String strRedirectLoginUrl = PortalJspBean.redirectLogin( request );
                     String strNextUrl=PortalJspBean.getLoginNextUrl(request);
                     // The back url is transported as a server-signed (HMAC) token to prevent open redirect on the callback side
-                    String strBackUrlToken=URLEncoder.encode( BackUrlTokenService.buildToken( strNextUrl ), "UTF-8" );
+                    String strBackUrlToken=URLEncoder.encode( _backUrlTokenService.buildToken( strNextUrl ), "UTF-8" );
 
                     resp.sendRedirect( strRedirectLoginUrl + "&" + "complementary_parameter=" + URLEncoder.encode( PARAM_PROMPT_NONE , "UTF-8" ) +"&" +PARAM_BACK_PROMPT_URL+"="+strBackUrlToken);
                     

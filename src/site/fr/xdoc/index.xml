@@ -77,7 +77,18 @@
                         <td>Liste blanche des URLs (séparées par des virgules) qui désactivent le flux "use prompt none"</td>
                         <td>vide</td>
                     </tr>
+                    <tr>
+                        <td><code>mylutece-oauth2.backUrlTokenValidityMs</code></td>
+                        <td>Durée de validité, en millisecondes, de l'URL de retour signée (paramètre <code>bck_prompt_url</code>) du flux prompt=none</td>
+                        <td>1800000 (30 minutes)</td>
+                    </tr>
                 </table>
+                <p>
+                    <strong>URL de retour du flux prompt=none (depuis la 3.1.0).</strong> Le paramètre <code>bck_prompt_url</code> est désormais
+                    un jeton signé par le serveur (HMAC), construit par <code>MyluteceOauth2Filter</code>. Une valeur non signée (par exemple une URL
+                    écrite à la main dans un gabarit du site), altérée ou expirée n'est plus suivie : l'usager est renvoyé à la racine du portail.
+                    Pour ramener l'usager sur la page demandée, faire passer le flux prompt=none par <code>MyluteceOauth2Filter</code>, qui signe l'URL.
+                </p>
 
                 <h5>Validation des Tokens</h5>
                 <table>
