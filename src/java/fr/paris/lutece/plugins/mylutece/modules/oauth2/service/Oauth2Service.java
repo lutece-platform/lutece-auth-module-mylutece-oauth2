@@ -43,10 +43,13 @@ import java.util.Objects;
 import java.util.Map.Entry;
 import java.util.Optional;
 
+import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.context.Initialized;
+import jakarta.enterprise.event.Observes;
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
 import jakarta.annotation.PostConstruct;
@@ -188,8 +191,17 @@ public class Oauth2Service
                 }
             }
         }
-        
-        // Register Authentication
+    }
+
+    /**
+     * Registers the authentication when the application starts. The bean is only created by its first use, the end of a sign-in: registered there, the
+     * authentication would be missing until then, and the site would have no sign-in button.
+     *
+     * @param context
+     *            the servlet context
+     */
+    public void initializedService( @Observes @Initialized( ApplicationScoped.class ) ServletContext context )
+    {
         if ( _authService != null )
         {
             MultiLuteceAuthentication.registerAuthentication( _authService );
