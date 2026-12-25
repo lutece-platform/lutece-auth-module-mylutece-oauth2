@@ -68,7 +68,7 @@ public class Oauth2Authentication extends PortalAuthentication implements Serial
     ////////////////////////////////////////////////////////////////////////////////////////////////
     // Constants
     private static final String PROPERTY_AUTH_SERVICE_NAME = "mylutece-oauth2.service.name";
-    private static final String CONSTANT_PATH_ICON = "images/local/skin/plugins/mylutece/modules/openid/mylutece-openid.png";
+    private static final String CONSTANT_PATH_ICON = "images/local/skin/plugins/mylutece/modules/oauth2/oauth2.png";
     private static final String PLUGIN_NAME = "mylutece-oauth2";
     private static final String URL_CALLBACK = "servlet/plugins/oauth2/callback";
     private static final String PARAMETER_DATA_CLIENT = "data_client";
