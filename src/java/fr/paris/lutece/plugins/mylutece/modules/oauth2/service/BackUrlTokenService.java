@@ -163,8 +163,8 @@ public class BackUrlTokenService
         }
         catch( IllegalArgumentException e )
         {
-            // malformed expiry or base64 payload
-            AppLogService.error( "Oauth2 - malformed back url token", e );
+            // malformed expiry or base64 payload : the message of the exception may quote it
+            AppLogService.error( "Oauth2 - malformed back url token ({})", e.getClass( ).getSimpleName( ) );
             return null;
         }
     }

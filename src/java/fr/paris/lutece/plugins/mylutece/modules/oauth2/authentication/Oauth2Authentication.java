@@ -50,6 +50,7 @@ import fr.paris.lutece.plugins.mylutece.authentication.PortalAuthentication;
 import fr.paris.lutece.plugins.mylutece.business.LuteceUserAttributeDescription;
 import fr.paris.lutece.plugins.mylutece.modules.oauth2.service.Oauth2Service;
 import fr.paris.lutece.plugins.oauth2.business.Token;
+import fr.paris.lutece.plugins.oauth2.service.OauthUtils;
 import fr.paris.lutece.plugins.oauth2.service.TokenService;
 import fr.paris.lutece.portal.service.security.LoginRedirectException;
 import fr.paris.lutece.portal.service.security.LuteceUser;
@@ -249,8 +250,7 @@ public class Oauth2Authentication extends PortalAuthentication implements Serial
                 }
                 catch( IOException e )
                 {
-                    // TODO Auto-generated catch block
-                    AppLogService.error( "error during retrieving user info with refresh token  ", e );
+                    AppLogService.error( "Error retrieving the user info with the refresh token: {} ({})", OauthUtils.reason( e ), e.getClass( ).getSimpleName( ) );
                 }
 
             }

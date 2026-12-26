@@ -178,4 +178,41 @@ public class AuthDataClientUserInfoTest extends LuteceTestCase
         assertTrue( appender._listEvents.stream( ).anyMatch( e -> e.getLevel( ).isMoreSpecificThan( Level.WARN ) ),
                 "no WARN or ERROR logged for a userinfo without uid" );
     }
+
+    /**
+     * A userinfo that cannot be read is logged with a reason, never with a part of its content
+     */
+    @Test
+    public void testUnreadableUserInfoIsNotLogged( )
+    {
+        LoggerContext context = (LoggerContext) LogManager.getContext( false );
+        LoggerConfig root = context.getConfiguration( ).getRootLogger( );
+        ListAppender appender = new ListAppender( );
+        appender.start( );
+        root.addAppender( appender, Level.WARN, null );
+        context.updateLoggers( );
+
+        try
+        {
+            new StubDataClient( _oauth2Service, "{\"uid\":canaryuid}" ).handleToken( newToken( ), new MockHttpServletRequest( ), new RedirectResponse( ) );
+        }
+        finally
+        {
+            root.removeAppender( appender.getName( ) );
+            context.updateLoggers( );
+            appender.stop( );
+        }
+
+        List<String> listTexts = new ArrayList<>( );
+        for ( LogEvent event : appender._listEvents )
+        {
+            listTexts.add( event.getMessage( ).getFormattedMessage( ) );
+            for ( Throwable t = event.getThrown( ); t != null; t = t.getCause( ) )
+            {
+                listTexts.add( t.toString( ) );
+            }
+        }
+        assertTrue( listTexts.stream( ).noneMatch( m -> m.contains( "canary" ) ), listTexts.toString( ) );
+        assertTrue( listTexts.stream( ).anyMatch( m -> m.contains( "PROVIDER_INVALID_JSON" ) ), listTexts.toString( ) );
+    }
 }

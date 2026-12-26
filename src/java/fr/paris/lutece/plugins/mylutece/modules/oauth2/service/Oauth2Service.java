@@ -71,6 +71,7 @@ import fr.paris.lutece.portal.service.util.AppLogService;
 import fr.paris.lutece.portal.service.util.AppPropertiesService;
 import fr.paris.lutece.portal.service.util.AppPathService;
 import fr.paris.lutece.portal.web.PortalJspBean;
+import fr.paris.lutece.util.http.LogFacts;
 import fr.paris.lutece.util.http.SecurityUtil;
 
 // TODO: Auto-generated Javadoc
@@ -380,12 +381,13 @@ public class Oauth2Service
      */
     public  void redirect( HttpServletRequest request, HttpServletResponse response ) throws IOException
     {
-        String strNextURL = PortalJspBean.getLoginNextUrl( request );
-        _logger.info( "Next URL : {}", strNextURL );
+        final String strLoginNextURL = PortalJspBean.getLoginNextUrl( request );
+        String strNextURL = strLoginNextURL;
+        _logger.info( "Next URL : {}", ( ) -> LogFacts.pathWithoutQuery( strLoginNextURL ) );
 
         if ( strNextURL != null && !SecurityUtil.isInternalRedirectUrlSafe( strNextURL, request ) )
         {
-            _logger.error( "OAuth2 sign-in: the next URL {} is not an internal URL, redirection to the portal", SecurityUtil.logForgingProtect( strNextURL ) );
+            _logger.error( "OAuth2 sign-in: the next URL {} is not an internal URL, redirection to the portal", LogFacts.pathWithoutQuery( strNextURL ) );
             strNextURL = null;
         }
 

@@ -57,6 +57,7 @@ import fr.paris.lutece.plugins.mylutece.modules.oauth2.service.Oauth2Service;
 import fr.paris.lutece.plugins.mylutece.modules.oauth2.web.MyluteceOauth2Filter;
 import fr.paris.lutece.plugins.oauth2.business.Token;
 import fr.paris.lutece.plugins.oauth2.dataclient.AbstractDataClient;
+import fr.paris.lutece.plugins.oauth2.service.OauthUtils;
 import fr.paris.lutece.portal.service.util.AppLogService;
 import fr.paris.lutece.portal.service.util.AppPathService;
 import fr.paris.lutece.portal.web.PortalJspBean;
@@ -127,7 +128,7 @@ public AuthDataClient( )
         }
         catch( IOException ex )
         {
-            _logger.error( "Error parsing UserInfo ", ex );
+            _logger.error( "Error processing the UserInfo: {} ({})", OauthUtils.reason( ex ), ex.getClass( ).getSimpleName( ) );
         }
     }
 

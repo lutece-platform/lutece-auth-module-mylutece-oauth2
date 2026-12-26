@@ -48,6 +48,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import fr.paris.lutece.plugins.mylutece.modules.oauth2.service.Oauth2Service;
 import fr.paris.lutece.plugins.oauth2.business.Token;
 import fr.paris.lutece.plugins.oauth2.dataclient.AbstractDataClient;
+import fr.paris.lutece.plugins.oauth2.service.OauthUtils;
 import fr.paris.lutece.portal.service.security.LuteceUser;
 import fr.paris.lutece.portal.service.security.SecurityService;
 import fr.paris.lutece.util.json.JsonResponse;
@@ -94,7 +95,7 @@ public class AuthDataClientJson extends AbstractDataClient implements Serializab
         }
         catch( IOException ex )
         {
-            _logger.error( "Error parsing UserInfo ", ex );
+            _logger.error( "Error processing the UserInfo: {} ({})", OauthUtils.reason( ex ), ex.getClass( ).getSimpleName( ) );
         }
     }
 
