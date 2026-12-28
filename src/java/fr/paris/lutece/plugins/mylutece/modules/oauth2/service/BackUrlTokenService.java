@@ -42,9 +42,10 @@ import jakarta.inject.Inject;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
-import fr.paris.lutece.portal.service.util.AppLogService;
 import fr.paris.lutece.portal.service.util.CryptoService;
 import fr.paris.lutece.util.http.SecurityUtil;
 
@@ -73,6 +74,7 @@ import fr.paris.lutece.util.http.SecurityUtil;
 @ApplicationScoped
 public class BackUrlTokenService
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
     /** Property holding the token validity in milliseconds (defaults to 30 minutes) */
     private static final String PROPERTY_TOKEN_VALIDITY_MS = "mylutece-oauth2.backUrlTokenValidityMs";
     private static final String DEFAULT_TOKEN_VALIDITY_MS = "1800000";
@@ -164,7 +166,7 @@ public class BackUrlTokenService
         catch( IllegalArgumentException e )
         {
             // malformed expiry or base64 payload : the message of the exception may quote it
-            AppLogService.error( "Oauth2 - malformed back url token ({})", e.getClass( ).getSimpleName( ) );
+            LOGGER.debug( "Oauth2 - malformed back url token ({})", e.getClass( ).getSimpleName( ) );
             return null;
         }
     }

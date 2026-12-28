@@ -58,7 +58,6 @@ import fr.paris.lutece.plugins.mylutece.modules.oauth2.web.MyluteceOauth2Filter;
 import fr.paris.lutece.plugins.oauth2.business.Token;
 import fr.paris.lutece.plugins.oauth2.dataclient.AbstractDataClient;
 import fr.paris.lutece.plugins.oauth2.service.OauthUtils;
-import fr.paris.lutece.portal.service.util.AppLogService;
 import fr.paris.lutece.portal.service.util.AppPathService;
 import fr.paris.lutece.portal.web.PortalJspBean;
 
@@ -196,7 +195,7 @@ public AuthDataClient( )
                         if ( StringUtils.isNotEmpty( strBackUrlToken ) )
                         {
                             // the value comes from the request (possibly from an attacker): only its length is logged, and not as an error
-                            AppLogService.info( "Oauth2 - bck_prompt_url rejected (not signed, tampered, expired or unsafe, length {}): redirect to the portal root",
+                            _logger.debug( "Oauth2 - bck_prompt_url rejected (not signed, tampered, expired or unsafe, length {}): redirect to the portal root",
                                     strBackUrlToken.length( ) );
                         }
                         strLoginNextUrl = AppPathService.getAbsoluteUrl( request, AppPathService.getRootForwardUrl( ) );
@@ -233,7 +232,7 @@ public AuthDataClient( )
             }
             catch( IOException e )
             {
-                AppLogService.error( "Oauth 2 error", e );
+                _logger.debug( "Oauth2 - the redirect was not sent to the visitor", e );
             }
 
         }
@@ -245,20 +244,20 @@ public AuthDataClient( )
                 if ( ERROR_TYPE_USERINFO.equals( strError ) || ERROR_TYPE_NO_USER_IDENTIFIER.equals( strError ) )
                 {
                     // errors raised by this module, already logged where they happen
-                    AppLogService.getLogger( ).warn( "Oauth 2 error {} redirect on default url", strError );
+                    _logger.warn( "Oauth 2 error {} redirect on default url", strError );
                 }
                 else
                 {
                     // the error parameter of the callback is read from the request, before any state check: it may come from an attacker.
                     // WARN keeps a real error of the provider (access_denied, server_error...) visible, never with the raw value
-                    AppLogService.getLogger( ).warn( "Oauth 2 error {} redirect on default url", neutralizeLoggedValue( strError ) );
+                    _logger.warn( "Oauth 2 error {} redirect on default url", neutralizeLoggedValue( strError ) );
                 }
 
                 response.sendRedirect( AppPathService.getAbsoluteUrl( request, AppPathService.getRootForwardUrl( ) ) );
             }
             catch( IOException e )
             {
-                AppLogService.error( "Oauth 2 error", e );
+                _logger.debug( "Oauth2 - the redirect was not sent to the visitor", e );
             }
         }
     }
