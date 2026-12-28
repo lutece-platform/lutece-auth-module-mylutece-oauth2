@@ -67,7 +67,6 @@ import fr.paris.lutece.plugins.mylutece.service.MyLuteceUserService;
 import fr.paris.lutece.plugins.oauth2.business.Token;
 import fr.paris.lutece.portal.service.security.LuteceUser;
 import fr.paris.lutece.portal.service.security.SecurityService;
-import fr.paris.lutece.portal.service.util.AppLogService;
 import fr.paris.lutece.portal.service.util.AppPropertiesService;
 import fr.paris.lutece.portal.service.util.AppPathService;
 import fr.paris.lutece.portal.web.PortalJspBean;
@@ -81,6 +80,7 @@ import fr.paris.lutece.util.http.SecurityUtil;
 @ApplicationScoped
 public class Oauth2Service
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
     /** The Constant LOGGER_NAME. */
     private static final String LOGGER_NAME = "lutece.oauth2";
     
@@ -209,7 +209,7 @@ public class Oauth2Service
         }
         else
         {
-            AppLogService.error( "Mylutece OAuth2 Authentication not found, please check your configuration" );
+            LOGGER.error( "Mylutece OAuth2 Authentication not found, please check your configuration" );
         }
     }
 

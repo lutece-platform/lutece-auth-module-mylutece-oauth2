@@ -55,7 +55,8 @@ import fr.paris.lutece.plugins.oauth2.service.TokenService;
 import fr.paris.lutece.portal.service.security.LoginRedirectException;
 import fr.paris.lutece.portal.service.security.LuteceUser;
 import fr.paris.lutece.portal.service.security.SecurityService;
-import fr.paris.lutece.portal.service.util.AppLogService;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import fr.paris.lutece.portal.service.util.AppPathService;
 import fr.paris.lutece.portal.service.util.AppPropertiesService;
 
@@ -66,6 +67,7 @@ import fr.paris.lutece.portal.service.util.AppPropertiesService;
 @Named( "mylutece-oauth2.authentication" )
 public class Oauth2Authentication extends PortalAuthentication implements Serializable
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
     ////////////////////////////////////////////////////////////////////////////////////////////////
     // Constants
     private static final String PROPERTY_AUTH_SERVICE_NAME = "mylutece-oauth2.service.name";
@@ -250,7 +252,7 @@ public class Oauth2Authentication extends PortalAuthentication implements Serial
                 }
                 catch( IOException e )
                 {
-                    AppLogService.error( "Error retrieving the user info with the refresh token: {} ({})", OauthUtils.reason( e ), e.getClass( ).getSimpleName( ) );
+                    LOGGER.error( "Error retrieving the user info with the refresh token: {} ({})", OauthUtils.reason( e ), e.getClass( ).getSimpleName( ) );
                 }
 
             }
