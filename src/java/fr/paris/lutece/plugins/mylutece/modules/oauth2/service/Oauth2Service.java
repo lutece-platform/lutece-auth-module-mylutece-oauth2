@@ -383,11 +383,12 @@ public class Oauth2Service
     {
         final String strLoginNextURL = PortalJspBean.getLoginNextUrl( request );
         String strNextURL = strLoginNextURL;
-        _logger.info( "Next URL : {}", ( ) -> LogFacts.pathWithoutQuery( strLoginNextURL ) );
+        _logger.debug( "OAuth2 sign-in: next URL {}", ( ) -> LogFacts.pathWithoutQuery( strLoginNextURL ) );
 
         if ( strNextURL != null && !SecurityUtil.isInternalRedirectUrlSafe( strNextURL, request ) )
         {
-            _logger.error( "OAuth2 sign-in: the next URL {} is not an internal URL, redirection to the portal", LogFacts.pathWithoutQuery( strNextURL ) );
+            // the refusal is written by isInternalRedirectUrlSafe
+            _logger.debug( "OAuth2 sign-in: the next URL is not an internal URL, redirection to the portal" );
             strNextURL = null;
         }
 

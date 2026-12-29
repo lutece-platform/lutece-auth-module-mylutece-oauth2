@@ -244,7 +244,7 @@ public AuthDataClient( )
                 if ( ERROR_TYPE_USERINFO.equals( strError ) || ERROR_TYPE_NO_USER_IDENTIFIER.equals( strError ) )
                 {
                     // errors raised by this module, already logged where they happen
-                    _logger.warn( "Oauth 2 error {} redirect on default url", strError );
+                    _logger.debug( "Oauth 2 error {} redirect on default url", strError );
                 }
                 else
                 {
