@@ -33,6 +33,7 @@
  */
 package fr.paris.lutece.plugins.mylutece.modules.oauth2.service;
 
+import fr.paris.lutece.portal.service.security.SecurityRefusalLog;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Base64;
@@ -140,6 +141,7 @@ public class BackUrlTokenService
 
         if ( !MessageDigest.isEqual( expectedSignature, providedSignature ) )
         {
+            SecurityRefusalLog.log( "back_url.refused", SecurityRefusalLog.REASON_INVALID_TOKEN, null, request, "oauth2" );
             return null;
         }
 
@@ -150,6 +152,7 @@ public class BackUrlTokenService
 
             if ( System.currentTimeMillis( ) > lExpiry )
             {
+                SecurityRefusalLog.log( "back_url.refused", SecurityRefusalLog.REASON_EXPIRED_LINK, null, request, "oauth2" );
                 return null;
             }
 

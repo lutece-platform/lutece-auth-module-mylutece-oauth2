@@ -33,6 +33,7 @@
  */
 package fr.paris.lutece.plugins.mylutece.modules.oauth2.web;
 
+import fr.paris.lutece.portal.service.security.SecurityRefusalLog;
 import java.io.IOException;
 import java.io.Serializable;
 import java.net.URLEncoder;
@@ -93,6 +94,15 @@ public class MyluteceOauth2Filter implements Filter, Serializable
 {
     private static final long serialVersionUID = 1L;
     private static final Logger LOGGER = LogManager.getLogger( Constants.LOGGER_OAUTH2 );
+
+    /**
+     * Ends the session of a user whose tokens cannot be renewed
+     */
+    private static void endSession( HttpServletRequest request, String strReason )
+    {
+        SecurityRefusalLog.log( SecurityRefusalLog.EVENT_SESSION_ENDED, strReason, SecurityRefusalLog.frontOfficeAccount( request ), request, "oauth2" );
+        SecurityService.getInstance( ).logoutUser( request );
+    }
 
     public static final String SESSION_MYLUTECE_OAUTH2_FILTER_ENABLE = "enable";
     public static final String PARAM_PROMPT_NONE = "prompt=none";
@@ -198,8 +208,7 @@ public class MyluteceOauth2Filter implements Filter, Serializable
                         if ( token == null )
                         {
                             // the reason is written by TokenService
-                            LOGGER.debug( "OAuth2: session ended, the refresh token gave no new token" );
-                            SecurityService.getInstance( ).logoutUser( request );
+                            endSession( request, "refresh_failed" );
                         }
                         else
                         {
@@ -208,8 +217,7 @@ public class MyluteceOauth2Filter implements Filter, Serializable
                     }
                     else
                     {
-                        LOGGER.debug( "OAuth2: session ended, it has no refresh token" );
-                        SecurityService.getInstance( ).logoutUser( request );
+                        endSession( request, "no_refresh_token" );
                     }
                 }
             if ( !_oauth2LuteceUserSessionService.isLuteceUserUpToDate( request.getSession( false ) ) )
