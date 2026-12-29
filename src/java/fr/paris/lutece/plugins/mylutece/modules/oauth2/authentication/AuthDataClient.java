@@ -33,6 +33,7 @@
  */
 package fr.paris.lutece.plugins.mylutece.modules.oauth2.authentication;
 
+import fr.paris.lutece.plugins.oauth2.web.Constants;
 import java.io.IOException;
 import java.io.Serializable;
 import java.util.HashMap;
@@ -241,9 +242,10 @@ public AuthDataClient( )
             try
             {
 
-                if ( ERROR_TYPE_USERINFO.equals( strError ) || ERROR_TYPE_NO_USER_IDENTIFIER.equals( strError ) )
+                if ( ERROR_TYPE_USERINFO.equals( strError ) || ERROR_TYPE_NO_USER_IDENTIFIER.equals( strError )
+                        || StringUtils.startsWith( strError, Constants.ERROR_TYPE_RETRIEVING_TOKEN ) || Constants.ERROR_TYPE_RETRIEVING_AUTHORIZATION_CODE.equals( strError ) )
                 {
-                    // errors raised by this module, already logged where they happen
+                    // errors raised by this module or by plugin-oauth2, already logged where they happen
                     _logger.debug( "Oauth 2 error {} redirect on default url", strError );
                 }
                 else
