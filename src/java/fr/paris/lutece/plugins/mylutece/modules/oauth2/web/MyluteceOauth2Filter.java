@@ -60,6 +60,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import fr.paris.lutece.plugins.mylutece.modules.oauth2.authentication.AuthDataClient;
@@ -70,6 +72,7 @@ import fr.paris.lutece.plugins.mylutece.modules.oauth2.service.MyluteceOauth2Plu
 import fr.paris.lutece.plugins.mylutece.modules.oauth2.service.Oauth2LuteceUserSessionService;
 import fr.paris.lutece.plugins.oauth2.business.Token;
 import fr.paris.lutece.plugins.oauth2.service.TokenService;
+import fr.paris.lutece.plugins.oauth2.web.Constants;
 import fr.paris.lutece.portal.service.plugin.PluginService;
 import fr.paris.lutece.portal.service.security.LuteceUser;
 import fr.paris.lutece.portal.service.security.SecurityService;
@@ -89,6 +92,7 @@ import fr.paris.lutece.util.url.UrlItem;
 public class MyluteceOauth2Filter implements Filter, Serializable
 {
     private static final long serialVersionUID = 1L;
+    private static final Logger LOGGER = LogManager.getLogger( Constants.LOGGER_OAUTH2 );
 
     public static final String SESSION_MYLUTECE_OAUTH2_FILTER_ENABLE = "enable";
     public static final String PARAM_PROMPT_NONE = "prompt=none";
@@ -193,7 +197,8 @@ public class MyluteceOauth2Filter implements Filter, Serializable
                         Token token = _tokenService.getTokenByRefreshToken( oauth2User.getToken( ).getRefreshToken( ) );
                         if ( token == null )
                         {
-
+                            // the reason is written by TokenService
+                            LOGGER.debug( "OAuth2: session ended, the refresh token gave no new token" );
                             SecurityService.getInstance( ).logoutUser( request );
                         }
                         else
@@ -203,6 +208,7 @@ public class MyluteceOauth2Filter implements Filter, Serializable
                     }
                     else
                     {
+                        LOGGER.debug( "OAuth2: session ended, it has no refresh token" );
                         SecurityService.getInstance( ).logoutUser( request );
                     }
                 }
