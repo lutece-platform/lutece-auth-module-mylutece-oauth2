@@ -143,7 +143,7 @@ public AuthDataClient( )
      */
     public Map<String, Object> getUserInfoAgain( Token token ) throws IOException
     {
-        String strUserInfo = getData( token );
+        String strUserInfo = getDataAgain( token );
 
         return strUserInfo != null ? parse( strUserInfo ) : null;
     }

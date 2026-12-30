@@ -44,6 +44,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -85,6 +86,7 @@ import fr.paris.lutece.portal.business.event.LuteceUserEvent;
 import fr.paris.lutece.portal.service.plugin.PluginService;
 import fr.paris.lutece.portal.service.security.LuteceUser;
 import fr.paris.lutece.portal.service.security.SecurityService;
+import fr.paris.lutece.portal.service.util.RepeatedErrorLog;
 import fr.paris.lutece.test.LuteceTestCase;
 import fr.paris.lutece.test.mocks.MockHttpServletRequest;
 import fr.paris.lutece.test.mocks.MockHttpServletResponse;
@@ -509,6 +511,139 @@ public class MyluteceOauth2FilterRefreshTest extends LuteceTestCase
     }
 
     /**
+     * The provider gives new tokens, then never sends the user: the page does not wait without limit, and keeps the known user
+     */
+    @Test
+    public void testSilentUserInfo( ) throws Exception
+    {
+        LocalSession session = signIn( );
+        _userSessionService.notifyLuteceUserUpdating( USER );
+        CountDownLatch end = new CountDownLatch( 1 );
+        _provider._duringUserInfo = ( ) -> {
+            try
+            {
+                end.await( 30, TimeUnit.SECONDS );
+            }
+            catch( InterruptedException e )
+            {
+                Thread.currentThread( ).interrupt( );
+            }
+        };
+        long lStart = System.nanoTime( );
+
+        get( session );
+
+        long lPage = TimeUnit.NANOSECONDS.toMillis( System.nanoTime( ) - lStart );
+        end.countDown( );
+        assertTrue( lPage < 9000, "page: " + lPage + " ms" );
+        assertEquals( "Before", givenName( session ) );
+    }
+
+    /**
+     * All the connections of the instance are used by calls without answer: a page that can not call the provider is served if its access token is valid. The
+     * sessions whose refresh token was sent, without an answer in time, are ended.
+     */
+    @Test
+    public void testNoFreeConnection( ) throws Exception
+    {
+        int nConnections = 50;
+        _provider._simultaneous = new CountDownLatch( nConnections + 10 );
+        _provider._nWaitMs = 30000;
+        ExecutorService executor = Executors.newFixedThreadPool( nConnections );
+        try
+        {
+            List<LocalSession> listCalling = new ArrayList<>( );
+            List<Future<?>> listPages = new ArrayList<>( );
+            for ( int i = 0; i < nConnections; i++ )
+            {
+                LocalSession session = signIn( );
+                listCalling.add( session );
+                listPages.add( executor.submit( ( ) -> {
+                    get( session );
+                    return null;
+                } ) );
+            }
+            LocalSession valid = signIn( );
+            LocalSession expired = signIn( );
+            ( (Oauth2User) expired.getAttribute( ATTRIBUTE_LUTECE_USER ) ).getToken( ).setExpiresIn( -1 );
+            for ( int i = 0; i < 100 && _provider._nRefresh.get( ) < nConnections; i++ )
+            {
+                Thread.sleep( 20 );
+            }
+            assertEquals( nConnections, _provider._nRefresh.get( ) );
+
+            get( valid );
+            get( expired );
+
+            assertFalse( valid._bInvalidated, "the provider was not called, the access token is valid" );
+            assertTrue( expired._bInvalidated, "the access token is expired" );
+            assertEquals( nConnections, _provider._nRefresh.get( ) );
+            for ( Future<?> page : listPages )
+            {
+                page.get( 20, TimeUnit.SECONDS );
+            }
+            assertTrue( listCalling.stream( ).allMatch( s -> s._bInvalidated ), "no answer in time" );
+        }
+        finally
+        {
+            executor.shutdownNow( );
+        }
+    }
+
+    /**
+     * Some sessions wait too long while others are renewed: the warning is still counted as one condition
+     */
+    @Test
+    public void testRenewalDoesNotEndTheWarningOfTheWaits( ) throws Exception
+    {
+        Field field = Oauth2UserRefreshService.class.getDeclaredField( "REPEATED_ERRORS" );
+        field.setAccessible( true );
+        RepeatedErrorLog errors = (RepeatedErrorLog) field.get( null );
+        errors.warnWithoutException( "mylutece-oauth2.renewal.wait", "test" );
+
+        get( signIn( ) );
+
+        assertEquals( 1, _provider._nRefresh.get( ) );
+        assertTrue( errors.end( "mylutece-oauth2.renewal.wait" ) >= 1 );
+    }
+
+    /**
+     * More sessions than connections to the provider, which never answers: the longest page
+     */
+    @Test
+    public void testSilentProviderDoesNotBlockTheOtherSessions( ) throws Exception
+    {
+        int nSessions = 60;
+        _provider._simultaneous = new CountDownLatch( nSessions + 1 );
+        _provider._nWaitMs = 30000;
+        ExecutorService executor = Executors.newFixedThreadPool( nSessions );
+        try
+        {
+            List<Callable<Long>> listPages = new ArrayList<>( );
+            for ( int i = 0; i < nSessions; i++ )
+            {
+                LocalSession session = signIn( );
+                listPages.add( ( ) -> {
+                    long lStart = System.nanoTime( );
+                    get( session );
+                    return TimeUnit.NANOSECONDS.toMillis( System.nanoTime( ) - lStart );
+                } );
+            }
+            long lLongest = 0;
+            for ( Future<Long> page : executor.invokeAll( listPages ) )
+            {
+                lLongest = Math.max( lLongest, page.get( ) );
+            }
+
+            assertTrue( lLongest < 9000, "longest page: " + lLongest + " ms" );
+        }
+        finally
+        {
+            executor.shutdownNow( );
+        }
+    }
+
+    /**
      * Two simultaneous pages, and the provider refuses the refresh token: none of them is served to the user as signed in
      */
     @Test
@@ -851,6 +986,7 @@ public class MyluteceOauth2FilterRefreshTest extends LuteceTestCase
         private volatile int _nRefuseFrom = Integer.MAX_VALUE;
         private volatile String _strGivenName = "Before";
         private volatile CountDownLatch _simultaneous;
+        private volatile long _nWaitMs = SECOND_CALL_WAIT_MS;
 
         Provider( ) throws IOException
         {
@@ -899,7 +1035,7 @@ public class MyluteceOauth2FilterRefreshTest extends LuteceTestCase
                 simultaneous.countDown( );
                 try
                 {
-                    simultaneous.await( SECOND_CALL_WAIT_MS, TimeUnit.MILLISECONDS );
+                    simultaneous.await( _nWaitMs, TimeUnit.MILLISECONDS );
                 }
                 catch( InterruptedException e )
                 {

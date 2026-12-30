@@ -129,6 +129,106 @@ public class Oauth2UserRefreshServiceTest extends LuteceTestCase
     }
 
     /**
+     * The wait is over, the provider still does not answer: only a user whose access token is still valid is served as signed in
+     */
+    @Test
+    public void testEndOfTheWait( ) throws Exception
+    {
+        PageRequest valid = signIn( "wait-valid", VALID );
+        PageRequest expired = signIn( "wait-expired", EXPIRED );
+        PageRequest renewed = signIn( "wait-renewed", EXPIRED );
+        PageRequest signedOut = signIn( "wait-signed-out", EXPIRED );
+        PageRequest onlyReload = signIn( "wait-reload", EXPIRED );
+        _userSessionService.notifyLuteceUserUpdating( "wait-reload" );
+        CountDownLatch end = new CountDownLatch( 1 );
+        try
+        {
+            for ( PageRequest request : new PageRequest [ ] { valid, expired, renewed, signedOut, onlyReload } )
+            {
+                holdLock( request, end );
+            }
+
+            long lStart = System.nanoTime( );
+            Future<?> [ ] pages = { refresh( valid, true ), refresh( expired, true ), refresh( renewed, true ), refresh( signedOut, true ),
+                    refresh( onlyReload, false ) };
+            Thread.sleep( 2000 );
+            // the page that has the lock ends its work just before the end of the wait of the others
+            user( renewed ).setToken( token( "new", EXPIRED ) );
+            signedOut.getSession( ).removeAttribute( "lutece_user" );
+            for ( Future<?> page : pages )
+            {
+                page.get( 40, TimeUnit.SECONDS );
+            }
+            long lSeconds = TimeUnit.NANOSECONDS.toSeconds( System.nanoTime( ) - lStart );
+            assertEquals( 29, Oauth2UserRefreshService.getWaitSeconds( ) );
+            assertTrue( lSeconds >= 28 && lSeconds < 34, lSeconds + " s" );
+        }
+        finally
+        {
+            end.countDown( );
+        }
+
+        assertNotNull( user( valid ) );
+        assertNull( user( expired ) );
+        assertNotNull( user( renewed ) );
+        assertNull( user( signedOut ) );
+        assertNotNull( user( onlyReload ), "without the check of the refresh token, a page never ends the session" );
+    }
+
+    /**
+     * The pages before this one take 27 seconds, three calls of 1 + 3 + 5 seconds each, and the provider does not send expires_in: this page waits, then uses their
+     * token
+     */
+    @Test
+    public void testWaitIsLongerThanThreeSlowCalls( ) throws Exception
+    {
+        PageRequest request = signIn( "wait-slow", 0 );
+        CountDownLatch end = new CountDownLatch( 1 );
+        holdLock( request, end );
+        try
+        {
+            Future<?> page = refresh( request, true );
+            Thread.sleep( 27000 );
+            assertNotNull( user( request ), "the session is ended while another page was about to succeed" );
+            user( request ).setToken( token( "new", 0 ) );
+            end.countDown( );
+            page.get( 5, TimeUnit.SECONDS );
+        }
+        finally
+        {
+            end.countDown( );
+        }
+
+        assertNotNull( user( request ) );
+    }
+
+    /**
+     * An interrupted page does not have the lock, and the interruption is not lost
+     */
+    @Test
+    public void testInterruptedWait( ) throws Exception
+    {
+        PageRequest request = signIn( "wait-interrupted", VALID );
+        CountDownLatch end = new CountDownLatch( 1 );
+        holdLock( request, end );
+        try
+        {
+            Future<Boolean> page = _executor.submit( ( ) -> {
+                Thread.currentThread( ).interrupt( );
+                _refreshService.refresh( request, true );
+                return Thread.interrupted( );
+            } );
+
+            assertTrue( page.get( 5, TimeUnit.SECONDS ) );
+            assertNotNull( user( request ) );
+        }
+        finally
+        {
+            end.countDown( );
+        }
+    }
+
+    /**
      * Two sessions do not wait for each other, and no lock is kept after the last page
      */
     @Test
@@ -143,7 +243,7 @@ public class Oauth2UserRefreshServiceTest extends LuteceTestCase
         SessionRenewalLock free = SessionRenewalLock.join( other, other.getSession( ) );
         assertTimeoutPreemptively( Duration.ofSeconds( 5 ), ( ) -> {
             SessionRenewalLock same = SessionRenewalLock.join( other, other.getSession( ) );
-            same.lock( );
+            same.tryLock( 1 );
             same.leave( );
         } );
         assertEquals( nBefore + 2, SessionRenewalLock.count( ) );
@@ -167,7 +267,7 @@ public class Oauth2UserRefreshServiceTest extends LuteceTestCase
             SessionRenewalLock lock = SessionRenewalLock.join( request, request.getSession( ) );
             try
             {
-                lock.lock( );
+                lock.tryLock( 1 );
                 held.countDown( );
                 return end.await( 60, TimeUnit.SECONDS );
             }

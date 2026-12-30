@@ -44,6 +44,8 @@ import org.apache.logging.log4j.Logger;
 import fr.paris.lutece.plugins.mylutece.modules.oauth2.authentication.AuthDataClient;
 import fr.paris.lutece.plugins.mylutece.modules.oauth2.authentication.Oauth2User;
 import fr.paris.lutece.plugins.oauth2.business.Token;
+import fr.paris.lutece.plugins.oauth2.service.NoFreeConnectionException;
+import fr.paris.lutece.plugins.oauth2.service.RenewalHttpAccessService;
 import fr.paris.lutece.plugins.oauth2.service.TokenService;
 import fr.paris.lutece.portal.service.security.LuteceUser;
 import fr.paris.lutece.portal.service.security.SecurityRefusalLog;
@@ -59,7 +61,7 @@ import jakarta.servlet.http.HttpSession;
  * Keeps the signed-in user of a session in step with the provider, page after page: the tokens are renewed, and the user is loaded again after a notification.
  * <p>
  * The simultaneous pages of a session do it one at a time: the first one calls the provider, the others wait, then read the session again and use what the first
- * one got. They only wait for the pages of the same instance, as long as the calls of these pages last.
+ * one got. They only wait for the pages of the same instance, for a limited time: see {@link #getWaitSeconds( )}.
  * </p>
  * <p>
  * A user who can not be loaded again keeps the attributes known by the session, and a later page tries again. There is no limit to how long the known
@@ -71,11 +73,14 @@ public class Oauth2UserRefreshService
 {
     private static final Logger LOGGER = LogManager.getLogger( );
     private static final RepeatedErrorLog REPEATED_ERRORS = new RepeatedErrorLog( LOGGER );
+    private static final String KEY_WAIT = "mylutece-oauth2.renewal.wait";
     private static final String KEY_UNREADABLE_USER = "mylutece-oauth2.reload.unreadable";
     private static final String KEY_NO_USER_KEY = "mylutece-oauth2.reload.no_user_key";
     private static final String KNOWN_USER_KEPT = " The attributes already known are kept, another try is made after 30 seconds.";
     private static final String REASON_NO_REFRESH_TOKEN = "no_refresh_token";
     private static final String REASON_REFRESH_FAILED = "refresh_failed";
+    private static final String REASON_NO_FREE_CONNECTION = "no_free_connection";
+    private static final String REASON_RENEWAL_TIMEOUT = "renewal_timeout";
     private static final String REASON_OTHER_USER = "other_user";
 
     @Inject
@@ -146,8 +151,14 @@ public class Oauth2UserRefreshService
         SessionRenewalLock lock = SessionRenewalLock.join( request, session );
         try
         {
-            lock.lock( );
-            refreshAlone( request, session, token, bValidateRefreshToken );
+            if ( lock.tryLock( getWaitSeconds( ) ) )
+            {
+                refreshAlone( request, session, token, bValidateRefreshToken );
+            }
+            else
+            {
+                waitIsOver( request, token, bValidateRefreshToken );
+            }
         }
         finally
         {
@@ -181,14 +192,23 @@ public class Oauth2UserRefreshService
 
         if ( bValidateRefreshToken && !bRenewed )
         {
-            if ( !renew( user ) )
+            try
+            {
+                bRenewed = renew( user );
+            }
+            catch( NoFreeConnectionException e )
+            {
+                // the provider was not called, nothing is refused: the page is served as after the end of a wait
+                endSessionIfExpired( request, user, REASON_NO_FREE_CONNECTION );
+                return;
+            }
+
+            if ( !bRenewed )
             {
                 // the reason is written by TokenService
                 endSession( request, REASON_REFRESH_FAILED );
                 return;
             }
-
-            bRenewed = true;
         }
 
         if ( _userSessionService.isReloadDue( session ) )
@@ -197,9 +217,51 @@ public class Oauth2UserRefreshService
         }
     }
 
-    private boolean renew( Oauth2User user )
+    /**
+     * Another page of the session is still waiting for the provider. This one is served if the user is known to be signed in: the token was renewed meanwhile,
+     * or the access token is still valid.
+     *
+     * @param request
+     *            the request
+     * @param knownToken
+     *            the token read before the wait
+     * @param bValidateRefreshToken
+     *            true to use the refresh token on each page
+     */
+    private void waitIsOver( HttpServletRequest request, Token knownToken, boolean bValidateRefreshToken )
     {
-        Token token = _tokenService.getTokenByRefreshToken( user.getToken( ) );
+        REPEATED_ERRORS.warnWithoutException( KEY_WAIT, "OAuth2: a page did not wait for the end of another page of its session, that waits for the provider (" + getWaitSeconds( )
+                + " s at most). It goes on without the provider if the access token is still valid." );
+        Oauth2User user = readUserAgain( request );
+
+        if ( bValidateRefreshToken && user != null && !isRenewed( knownToken, user.getToken( ) ) )
+        {
+            endSessionIfExpired( request, user, REASON_RENEWAL_TIMEOUT );
+        }
+    }
+
+    private static void endSessionIfExpired( HttpServletRequest request, Oauth2User user, String strReason )
+    {
+        if ( user.getToken( ).isExpired( ) )
+        {
+            endSession( request, strReason );
+        }
+    }
+
+    /**
+     * Gets the longest wait of a page for the other pages of its session. The page that calls the provider may make three calls: the OpenID Connect
+     * configuration, the tokens and the user. The wait is three calls with the times of the site, and 2 seconds more: 29 seconds with the default times.
+     *
+     * @return the wait, in seconds
+     */
+    static long getWaitSeconds( )
+    {
+        return 3 * RenewalHttpAccessService.getLongestCall( ).toSeconds( ) + 2;
+    }
+
+    private boolean renew( Oauth2User user ) throws NoFreeConnectionException
+    {
+        Token token = _tokenService.renewToken( user.getToken( ) );
 
         if ( token == null )
         {
@@ -227,7 +289,7 @@ public class Oauth2UserRefreshService
     {
         // read before the call: an update notified during the call is loaded by a later page
         String strVersion = _userSessionService.getLuteceUserVersion( user.getName( ) );
-        Oauth2User loadedUser = bRenewed || user.getToken( ).getRefreshToken( ) == null || renew( user ) ? loadUser( user.getToken( ) ) : null;
+        Oauth2User loadedUser = loadUser( user, bRenewed );
         Oauth2User currentUser = readUserAgain( request );
 
         // a sign-out by another page between this read and registerUser is not seen: no call is made in between
@@ -253,6 +315,19 @@ public class Oauth2UserRefreshService
         _userSessionService.addLuteceUserSession( loadedUser.getName( ), session, strVersion );
         // tells the observers of the sign-in, once: the attributes of the user may be stored
         SecurityService.getInstance( ).registerUser( request, loadedUser );
+    }
+
+    private Oauth2User loadUser( Oauth2User user, boolean bRenewed )
+    {
+        try
+        {
+            return bRenewed || user.getToken( ).getRefreshToken( ) == null || renew( user ) ? loadUser( user.getToken( ) ) : null;
+        }
+        catch( NoFreeConnectionException e )
+        {
+            // already in the log
+            return null;
+        }
     }
 
     /**

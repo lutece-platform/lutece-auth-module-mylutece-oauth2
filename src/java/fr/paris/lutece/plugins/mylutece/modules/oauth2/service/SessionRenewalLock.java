@@ -34,6 +34,7 @@
 package fr.paris.lutece.plugins.mylutece.modules.oauth2.service;
 
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -80,10 +81,22 @@ final class SessionRenewalLock
 
     /**
      * Waits for the lock
+     *
+     * @param lSeconds
+     *            the longest wait
+     * @return true if this page has the lock
      */
-    void lock( )
+    boolean tryLock( long lSeconds )
     {
-        _lock.lock( );
+        try
+        {
+            return _lock.tryLock( lSeconds, TimeUnit.SECONDS );
+        }
+        catch( InterruptedException e )
+        {
+            Thread.currentThread( ).interrupt( );
+            return false;
+        }
     }
 
     /**
