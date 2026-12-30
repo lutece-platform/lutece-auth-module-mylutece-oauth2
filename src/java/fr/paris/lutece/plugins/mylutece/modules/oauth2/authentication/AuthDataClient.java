@@ -133,6 +133,22 @@ public AuthDataClient( )
     }
 
     /**
+     * Loads the attributes of a signed-in user again from the userinfo endpoint
+     *
+     * @param token
+     *            the token of the user
+     * @return the attributes, or null if the endpoint did not answer: the error is already in the log
+     * @throws IOException
+     *             if the answer can not be read
+     */
+    public Map<String, Object> getUserInfoAgain( Token token ) throws IOException
+    {
+        String strUserInfo = getData( token );
+
+        return strUserInfo != null ? parse( strUserInfo ) : null;
+    }
+
+    /**
      * Neutralize a value read from the request before it is logged: an OAuth error code (letters, digits, '_', '-', '.', at most 64 characters) is kept, any
      * other value is replaced by its length
      *

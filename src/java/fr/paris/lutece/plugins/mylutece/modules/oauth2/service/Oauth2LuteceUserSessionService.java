@@ -41,6 +41,7 @@ import jakarta.inject.Inject;
 import jakarta.inject.Named;
 import jakarta.servlet.http.HttpSession;
 
+import java.time.Duration;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -54,6 +55,10 @@ public class Oauth2LuteceUserSessionService implements IOauth2LuteceUserSessionS
     static final String CACHE_NAME = "mylutece-oauth2UserVersionCache";
     private static final String ATTRIBUTE_USER_NAME = "mylutece-oauth2.userName";
     private static final String ATTRIBUTE_USER_VERSION = "mylutece-oauth2.userVersion";
+    // time of the last reload that failed, in milliseconds
+    static final String ATTRIBUTE_RELOAD_FAILED = "mylutece-oauth2.userReloadFailed";
+    // between two tries of a session: a page is not slowed down each time by a provider that fails
+    static final long RELOAD_INTERVAL_MS = Duration.ofSeconds( 30 ).toMillis( );
 
     // Version of each notified user, changed by every notification. The cache is shared by the instances of the site
     // (Hazelcast in a cluster) and the HTTP session too: a notification received by any instance reaches the sessions of
@@ -71,6 +76,9 @@ public class Oauth2LuteceUserSessionService implements IOauth2LuteceUserSessionS
         // Default constructor
     }
 
+    /**
+     * {@inheritDoc} The answer stays false until the user is loaded again.
+     */
     @Override
     public boolean isLuteceUserUpToDate( HttpSession session )
     {
@@ -81,24 +89,71 @@ public class Oauth2LuteceUserSessionService implements IOauth2LuteceUserSessionS
             return true;
         }
 
-        String strVersion = _cacheUserVersion.get( strLuteceUserName );
+        return Objects.equals( _cacheUserVersion.get( strLuteceUserName ), session.getAttribute( ATTRIBUTE_USER_VERSION ) );
+    }
 
-        if ( Objects.equals( strVersion, session.getAttribute( ATTRIBUTE_USER_VERSION ) ) )
+    /**
+     * Tells whether the user of a session has to be loaded again now: the user was notified, and the last try did not just fail
+     *
+     * @param session
+     *            the session, or null
+     * @return true if the user has to be loaded
+     */
+    public boolean isReloadDue( HttpSession session )
+    {
+        if ( isLuteceUserUpToDate( session ) )
         {
-            return true;
+            return false;
         }
 
-        // A null version (entry evicted) removes the attribute
-        session.setAttribute( ATTRIBUTE_USER_VERSION, strVersion );
+        Long lFailed = (Long) session.getAttribute( ATTRIBUTE_RELOAD_FAILED );
 
-        return false;
+        return lFailed == null || System.currentTimeMillis( ) - lFailed >= RELOAD_INTERVAL_MS;
+    }
+
+    /**
+     * Tells that the user of a session could not be loaded again
+     *
+     * @param session
+     *            the session
+     */
+    public void setReloadFailed( HttpSession session )
+    {
+        session.setAttribute( ATTRIBUTE_RELOAD_FAILED, System.currentTimeMillis( ) );
+    }
+
+    /**
+     * Gets the current version of a user
+     *
+     * @param strLuteceUserName
+     *            the name of the user
+     * @return the version, or null if the user was never notified
+     */
+    public String getLuteceUserVersion( String strLuteceUserName )
+    {
+        return _cacheUserVersion.get( strLuteceUserName );
     }
 
     @Override
     public void addLuteceUserSession( String strLuteceUserName, HttpSession session )
     {
+        addLuteceUserSession( strLuteceUserName, session, _cacheUserVersion.get( strLuteceUserName ) );
+    }
+
+    /**
+     * Keeps the version of the user held by a session
+     *
+     * @param strLuteceUserName
+     *            the name of the user
+     * @param session
+     *            the session
+     * @param strVersion
+     *            the version, read before the user was loaded; null (never notified, or entry evicted) removes the attribute
+     */
+    public void addLuteceUserSession( String strLuteceUserName, HttpSession session, String strVersion )
+    {
         session.setAttribute( ATTRIBUTE_USER_NAME, strLuteceUserName );
-        session.setAttribute( ATTRIBUTE_USER_VERSION, _cacheUserVersion.get( strLuteceUserName ) );
+        session.setAttribute( ATTRIBUTE_USER_VERSION, strVersion );
     }
 
     @Override

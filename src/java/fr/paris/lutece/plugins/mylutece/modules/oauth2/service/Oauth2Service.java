@@ -226,7 +226,44 @@ public class Oauth2Service
      */
     public Oauth2User processAuthentication( HttpServletRequest request, Map<String, Object> mapUserInfo, Token token )
     {
+        Oauth2User user = createUser( mapUserInfo, token );
 
+        if ( user != null )
+        {
+            // add Oauth2LuteceUserSessionService session
+            _luteceUserSessionService.addLuteceUserSession( user.getName( ), request.getSession( true ) );
+        }
+        else
+        {
+            _logger.error( "OAuth2 sign-in refused: the userinfo has none of the user identifier attributes {}", getUserKeyDescription( ) );
+        }
+
+        SecurityService.getInstance( ).registerUser( request, user );
+
+        return user;
+    }
+
+    /**
+     * Gets the names of the user identifier attributes and of their property, for the log
+     *
+     * @return the names
+     */
+    public String getUserKeyDescription( )
+    {
+        return String.join( SEPARATOR, ATTRIBUTE_USER_KEY_NAME ) + " (" + PROPERTY_USER_KEY_NAME + ")";
+    }
+
+    /**
+     * Creates the user described by the provider. The session is not changed.
+     *
+     * @param mapUserInfo
+     *            the map user info
+     * @param token
+     *            the token
+     * @return the user, or null if there is none of the user identifier attributes
+     */
+    public Oauth2User createUser( Map<String, Object> mapUserInfo, Token token )
+    {
         // subject in user map
         if ( token.getIdToken( ) != null && token.getIdToken( ).getSubject( ) != null )
         {
@@ -313,19 +350,7 @@ public class Oauth2Service
 
             user.setName( strIdentityKey );
             MyLuteceUserService.provideUserExternalInfos( user );
-
-            // add Oauth2LuteceUserSessionService session
-            _luteceUserSessionService.addLuteceUserSession( user.getName( ), request.getSession( true ) );
-
         }
-
-        else
-        {
-            _logger.error( "OAuth2 sign-in refused: the userinfo has none of the user identifier attributes {} ({})",
-                    String.join( SEPARATOR, ATTRIBUTE_USER_KEY_NAME ), PROPERTY_USER_KEY_NAME );
-        }
-
-        SecurityService.getInstance( ).registerUser( request, user );
 
         return user;
     }

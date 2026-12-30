@@ -32,7 +32,7 @@ Gestion du Prompt None
 Validation des Tokens
 | Paramètre| Description| Valeur par défaut|
 |-----------------|-----------------|-----------------|
-|  `mylutece-oauth2.validateRefreshToken` | Valide le refresh token pour vérifier si l'utilisateur est toujours connecté| false|
+|  `mylutece-oauth2.validateRefreshToken` | Valide le refresh token pour vérifier si l'utilisateur est toujours connecté| true|
 Attributs Utilisateur
 | Paramètre| Description|
 |-----------------|-----------------|
@@ -98,6 +98,24 @@ Recommandations
 *  **Mapping d'Attributs :** Configurez les mappages `mylutece-oauth2.attribute.user.*` selon la structure des attributs fournis par votre serveur OAuth2
 *  **Prompt None :** Activez cette fonctionnalité avec prudence, car elle peut augmenter le trafic vers le serveur OAuth2. Utilisez les listes blanches pour limiter son impact
 *  **DataClients :** Vous pouvez configurer plusieurs clients de données (authData et authDataJson) pour supporter différents formats de réponse du serveur OAuth2
+
+## Mise à jour de l'usager connecté
+
+Avec `mylutece-oauth2.validateRefreshToken=true` (valeur par défaut), chaque page (requête GET sur `jsp/site/*`) d'un usager connecté utilise le refresh token. La session est fermée si le fournisseur le refuse, et aussi si le fournisseur est injoignable ou ne répond pas dans le temps fixé par `httpAccess.connectionTimeout` et `httpAccess.socketTimeout` (vides par défaut). Il faut lutece-core 8.1.1 ou plus : la 8.1.0 n'a pas la méthode qui relit l'usager de la session.
+
+* Les pages simultanées d'une session appellent le fournisseur une par une. Les autres attendent la fin de ces appels, puis utilisent les nouveaux jetons. Sans `httpAccess.connectionTimeout` ni `httpAccess.socketTimeout`, un appel qui ne finit jamais bloque toutes les pages de cette session dans l'instance, même quand le fournisseur est revenu. Juste après la connexion, une page partie avec l'ancien identifiant de session n'attend pas les autres.
+* Après une mise à jour notifiée par le fournisseur, l'usager est rechargé par la page suivante. Si le fournisseur ne donne pas l'usager, les attributs déjà connus sont gardés, et un autre essai est fait au plus tôt 30 secondes après. Il n'y a pas de durée maximale : avec `mylutece-oauth2.validateRefreshToken=false`, les anciens droits peuvent durer jusqu'à la fin de la session. Une déconnexion au moment exact où les nouveaux attributs sont rangés peut être annulée.
+* Si le fournisseur décrit alors un autre usager que celui de la session, la session est fermée.
+
+## Site avec plusieurs instances
+
+Les nouveaux jetons sont rangés dans l'usager gardé en session HTTP, sans nouveau `setAttribute`. Une session partagée par les instances (`httpSessionCache` d'Open Liberty) doit donc écrire aussi les attributs lus par une requête :
+
+```
+<httpSessionCache writeContents="GET_AND_SET_ATTRIBUTES" />
+```
+
+Avec la valeur par défaut d'Open Liberty (`ONLY_SET_ATTRIBUTES`), une autre instance utiliserait le refresh token précédent, et un fournisseur qui change le refresh token à chaque fois le refuserait. Ceci a été vérifié par des tests unitaires, pas sur un vrai cluster. Les pages d'une session ne s'attendent que dans une même instance : deux pages d'une session servies au même moment par deux instances peuvent envoyer le même refresh token, et la session peut être fermée. Garder l'affinité de session du répartiteur de charge.
 
 ## Usage
 

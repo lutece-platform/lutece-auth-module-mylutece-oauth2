@@ -33,11 +33,9 @@
  */
 package fr.paris.lutece.plugins.mylutece.modules.oauth2.authentication;
 
-import java.io.IOException;
 import java.io.Serializable;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 import javax.security.auth.login.LoginException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -49,14 +47,9 @@ import jakarta.inject.Named;
 import fr.paris.lutece.plugins.mylutece.authentication.PortalAuthentication;
 import fr.paris.lutece.plugins.mylutece.business.LuteceUserAttributeDescription;
 import fr.paris.lutece.plugins.mylutece.modules.oauth2.service.Oauth2Service;
-import fr.paris.lutece.plugins.oauth2.business.Token;
-import fr.paris.lutece.plugins.oauth2.service.OauthUtils;
-import fr.paris.lutece.plugins.oauth2.service.TokenService;
 import fr.paris.lutece.portal.service.security.LoginRedirectException;
 import fr.paris.lutece.portal.service.security.LuteceUser;
 import fr.paris.lutece.portal.service.security.SecurityService;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 import fr.paris.lutece.portal.service.util.AppPathService;
 import fr.paris.lutece.portal.service.util.AppPropertiesService;
 
@@ -67,7 +60,6 @@ import fr.paris.lutece.portal.service.util.AppPropertiesService;
 @Named( "mylutece-oauth2.authentication" )
 public class Oauth2Authentication extends PortalAuthentication implements Serializable
 {
-    private static final Logger LOGGER = LogManager.getLogger( );
     ////////////////////////////////////////////////////////////////////////////////////////////////
     // Constants
     private static final String PROPERTY_AUTH_SERVICE_NAME = "mylutece-oauth2.service.name";
@@ -79,8 +71,6 @@ public class Oauth2Authentication extends PortalAuthentication implements Serial
     
     @Inject
     private Oauth2Service _oauth2Service;
-    @Inject
-    private TokenService _tokenService;
     @Inject
     @Named( "mylutece-oauth2.authDataClient" )
     private AuthDataClient _authDataClient;
@@ -225,7 +215,8 @@ public class Oauth2Authentication extends PortalAuthentication implements Serial
     }
 
     /**
-     * Returns a Lutece user object if the user is already authenticated by Openam
+     * Returns the user already signed in. The tokens and the attributes of the user are kept up to date by
+     * {@link fr.paris.lutece.plugins.mylutece.modules.oauth2.service.Oauth2UserRefreshService}, not here.
      * 
      * @param request
      *            The HTTP request
@@ -234,35 +225,7 @@ public class Oauth2Authentication extends PortalAuthentication implements Serial
     @Override
     public LuteceUser getHttpAuthenticatedUser( HttpServletRequest request )
     {
-        LuteceUser user = null;
-        user = SecurityService.getInstance( ).getRegisteredUser( request );
-        // Reload User if info
-        if ( user != null && user instanceof Oauth2User )
-        {
-            Oauth2User userOauth = (Oauth2User) user;
-            if ( userOauth.getToken( ).getRefreshToken( ) != null )
-            {
-
-                 Token token = _tokenService.getTokenByRefreshToken( userOauth.getToken( ).getRefreshToken( ) );
-                try
-                {
-                    Map<String, Object> mapUserInfo = _authDataClient.parse( _authDataClient.getData( token ) );
-                    return _oauth2Service.processAuthentication( request, mapUserInfo, token );
-
-                }
-                catch( IOException e )
-                {
-                    LOGGER.error( "Error retrieving the user info with the refresh token: {} ({})", OauthUtils.reason( e ), e.getClass( ).getSimpleName( ) );
-                }
-
-            }
-            // userOauth.getToken( )
-            // // add Openam LuteceUser session
-            // OpenamLuteceUserSessionService.getInstance( ).addLuteceUserSession( user.getName( ), request.getSession( true ).getId( ) );
-            // }
-        }
-
-        return user;
+        return SecurityService.getInstance( ).getRegisteredUser( request );
     }
     
     

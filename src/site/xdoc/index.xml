@@ -231,6 +231,23 @@ mylutece-oauth2.dataclient.authDataJson.default=false
 
                 </subsection>
                 
+            <subsection name="Refresh of the signed-in user">
+                <p>With <code>mylutece-oauth2.validateRefreshToken=true</code> (the default), each page (GET request on <code>jsp/site/*</code>) of a signed-in user uses the refresh token. The session is ended if the provider refuses it, and also if the provider can not be reached, or does not answer in the time set by <code>httpAccess.connectionTimeout</code> and <code>httpAccess.socketTimeout</code> (empty by default). This needs lutece-core 8.1.1 or later: 8.1.0 does not have the method used to read the user of the session again.</p>
+                <ul>
+                    <li>The simultaneous pages of a session call the provider one at a time. The others wait for the end of these calls, then use the new tokens. Without <code>httpAccess.connectionTimeout</code> and <code>httpAccess.socketTimeout</code>, a call that never ends blocks all the pages of this session in the instance, even when the provider is available again. Just after the sign-in, a page sent with the previous session id does not wait for the others.</li>
+                    <li>After an update notified by the provider, the user is loaded again by the next page. If the provider fails to give the user, the attributes already known are kept, and another try is made 30 seconds later at the earliest. There is no limit to this: with <code>mylutece-oauth2.validateRefreshToken=false</code>, the previous rights may last until the end of the session. A sign-out at the very moment when the new attributes are stored may be undone.</li>
+                    <li>If the provider then describes another user than the one of the session, the session is ended.</li>
+                </ul>
+            </subsection>
+            <subsection name="Site with several instances">
+                <p>The new tokens are stored in the user kept in the HTTP session, without a new <code>setAttribute</code>. A session shared by the instances (<code>httpSessionCache</code> of Open Liberty) must therefore also write the attributes that a request reads:</p>
+                <div class="source">
+<pre>
+&lt;httpSessionCache writeContents="GET_AND_SET_ATTRIBUTES" /&gt;
+</pre>
+                </div>
+                <p>With the default value of Open Liberty (<code>ONLY_SET_ATTRIBUTES</code>), another instance would use the previous refresh token, and a provider that changes the refresh token each time would refuse it. This was checked with unit tests, not on a real cluster. The pages of a session wait for each other inside one instance only: two pages of a session served by two instances at the same time may send the same refresh token, and the session may be ended. Keep the session affinity of the load balancer.</p>
+            </subsection>
             <subsection name="Usage">
                 <p>La page d'authentification FranceConnect s'appelle à partir de l'URL suivante :</p>
                 <p><code>http://myhost/lutece/jsp/site/Portal.jsp?page=franceconnect</code></p>

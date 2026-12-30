@@ -33,7 +33,6 @@
  */
 package fr.paris.lutece.plugins.mylutece.modules.oauth2.web;
 
-import fr.paris.lutece.portal.service.security.SecurityRefusalLog;
 import java.io.IOException;
 import java.io.Serializable;
 import java.net.URLEncoder;
@@ -47,7 +46,6 @@ import java.util.Optional;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.inject.Named;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
@@ -66,13 +64,9 @@ import org.apache.logging.log4j.Logger;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import fr.paris.lutece.plugins.mylutece.modules.oauth2.authentication.AuthDataClient;
-import fr.paris.lutece.plugins.mylutece.modules.oauth2.authentication.Oauth2Authentication;
-import fr.paris.lutece.plugins.mylutece.modules.oauth2.authentication.Oauth2User;
 import fr.paris.lutece.plugins.mylutece.modules.oauth2.service.BackUrlTokenService;
 import fr.paris.lutece.plugins.mylutece.modules.oauth2.service.MyluteceOauth2Plugin;
-import fr.paris.lutece.plugins.mylutece.modules.oauth2.service.Oauth2LuteceUserSessionService;
-import fr.paris.lutece.plugins.oauth2.business.Token;
-import fr.paris.lutece.plugins.oauth2.service.TokenService;
+import fr.paris.lutece.plugins.mylutece.modules.oauth2.service.Oauth2UserRefreshService;
 import fr.paris.lutece.plugins.oauth2.web.Constants;
 import fr.paris.lutece.portal.service.plugin.PluginService;
 import fr.paris.lutece.portal.service.security.LuteceUser;
@@ -94,15 +88,6 @@ public class MyluteceOauth2Filter implements Filter, Serializable
 {
     private static final long serialVersionUID = 1L;
     private static final Logger LOGGER = LogManager.getLogger( Constants.LOGGER_OAUTH2 );
-
-    /**
-     * Ends the session of a user whose tokens cannot be renewed
-     */
-    private static void endSession( HttpServletRequest request, String strReason )
-    {
-        SecurityRefusalLog.log( SecurityRefusalLog.EVENT_SESSION_ENDED, strReason, SecurityRefusalLog.frontOfficeAccount( request ), request, "oauth2" );
-        SecurityService.getInstance( ).logoutUser( request );
-    }
 
     public static final String SESSION_MYLUTECE_OAUTH2_FILTER_ENABLE = "enable";
     public static final String PARAM_PROMPT_NONE = "prompt=none";
@@ -135,12 +120,7 @@ public class MyluteceOauth2Filter implements Filter, Serializable
     private List<String> _listUsePromptWhiteUrls;
     private Map<String, List<String>> _mapUsePromptWhiteHeaders;
     @Inject
-    @Named("mylutece-oauth2.authentication")
-    Oauth2Authentication _oauth2Authentication;
-    @Inject
-    TokenService _tokenService ;
-    @Inject
-    Oauth2LuteceUserSessionService _oauth2LuteceUserSessionService;
+    private Oauth2UserRefreshService _userRefreshService;
     @Inject
     BackUrlTokenService _backUrlTokenService;
   
@@ -199,40 +179,9 @@ public class MyluteceOauth2Filter implements Filter, Serializable
                 session.setAttribute( AuthDataClient.SESSION_ERROR_LOGIN, AuthDataClient.REINIT_ERROR_LOGIN );
             }
             else
-                if ( _bValidateRefreshToken && user instanceof Oauth2User )
-                {
-                    Oauth2User oauth2User = (Oauth2User) user;
-                    if ( oauth2User.getToken( ) != null && oauth2User.getToken( ).getRefreshToken( ) != null )
-                    {
-                        Token token = _tokenService.getTokenByRefreshToken( oauth2User.getToken( ).getRefreshToken( ) );
-                        if ( token == null )
-                        {
-                            // the reason is written by TokenService
-                            endSession( request, "refresh_failed" );
-                        }
-                        else
-                        {
-                            oauth2User.setToken( token );
-                        }
-                    }
-                    else
-                    {
-                        endSession( request, "no_refresh_token" );
-                    }
-                }
-            if ( !_oauth2LuteceUserSessionService.isLuteceUserUpToDate( request.getSession( false ) ) )
             {
-
-
-                user = _oauth2Authentication.getHttpAuthenticatedUser( request );
-
-                if ( user != null )
-                {
-                    SecurityService.getInstance( ).registerUser( request, user );
-                }
-
+                _userRefreshService.refresh( request, _bValidateRefreshToken );
             }
-
         }
 
         chain.doFilter( servletRequest, response );

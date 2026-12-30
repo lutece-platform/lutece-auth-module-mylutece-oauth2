@@ -62,7 +62,7 @@ public class Oauth2LuteceUserSessionServiceTest extends LuteceTestCase
     private Lutece107CacheManager _cacheManager;
 
     /**
-     * A notification marks every session of the user as out of date, once
+     * A notification marks every session of the user as out of date, until the user is loaded again
      */
     @Test
     public void testNotifyMarksTheSessionsOfTheUser( )
@@ -77,6 +77,8 @@ public class Oauth2LuteceUserSessionServiceTest extends LuteceTestCase
         _service.notifyLuteceUserUpdating( "user-notify" );
 
         assertFalse( _service.isLuteceUserUpToDate( session1 ) );
+        assertFalse( _service.isLuteceUserUpToDate( session1 ) );
+        _service.addLuteceUserSession( "user-notify", session1, _service.getLuteceUserVersion( "user-notify" ) );
         assertTrue( _service.isLuteceUserUpToDate( session1 ) );
         assertFalse( _service.isLuteceUserUpToDate( session2 ) );
         assertTrue( _service.isLuteceUserUpToDate( sessionOther ) );
@@ -84,6 +86,27 @@ public class Oauth2LuteceUserSessionServiceTest extends LuteceTestCase
         // Every notification counts, not only the first one
         _service.notifyLuteceUserUpdating( "user-notify" );
         assertFalse( _service.isLuteceUserUpToDate( session1 ) );
+    }
+
+    /**
+     * After a failure, the user is not loaded again on each page
+     */
+    @Test
+    public void testReloadIsNotDueJustAfterAFailure( )
+    {
+        HttpSession session = newSession( );
+        _service.addLuteceUserSession( "user-failed", session );
+        assertFalse( _service.isReloadDue( session ) );
+        _service.notifyLuteceUserUpdating( "user-failed" );
+        assertTrue( _service.isReloadDue( session ) );
+
+        _service.setReloadFailed( session );
+        assertFalse( _service.isReloadDue( session ) );
+        assertFalse( _service.isLuteceUserUpToDate( session ) );
+
+        session.setAttribute( Oauth2LuteceUserSessionService.ATTRIBUTE_RELOAD_FAILED,
+                System.currentTimeMillis( ) - Oauth2LuteceUserSessionService.RELOAD_INTERVAL_MS );
+        assertTrue( _service.isReloadDue( session ) );
     }
 
     /**
